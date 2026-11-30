@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+
+run_shared_shell() {
+    unset -f run_shared_shell
+    local tool_folder host machine architecture entry remaining environment origin
+    tool_folder=${OPERATING_SYSTEM_TOOL_FOLDER:-$(dirname -- "${BASH_SOURCE[0]}")/..}
+    tool_folder=$(cd -- "$tool_folder" && pwd -P) || return 1
+    host=$(uname -s) || return 1
+    machine=$(uname -m) || return 1
+    case "$host" in
+        MINGW*|MSYS*|CYGWIN*)
+            machine=${PROCESSOR_ARCHITEW6432:-${PROCESSOR_ARCHITECTURE:-$machine}}
+            case "$machine" in
+                AMD64|amd64|x86_64) architecture=x64 ;;
+                ARM64|arm64|aarch64) architecture=arm64 ;;
+                x86|i[3-6]86) architecture=x86 ;;
+                *) printf 'Unsupported host architecture: %s\n' "$machine" >&2; return 1 ;;
+            esac
+            OPERATING_SYSTEM_TOOL_FOLDER=$(cygpath -am "$tool_folder") || return 1
+            ;;
+        *)
+            architecture=$machine
+            OPERATING_SYSTEM_TOOL_FOLDER=$tool_folder
+            environment="${PROJECT_ROOT_FOLDER:-}/_project_root_instance/_environment"
+            if [[ -n ${PROJECT_ROOT_FOLDER:-} && -r "$environment" ]]; then
+                . "$environment" || return 1
+            fi
+            ;;
+    esac
+    export OPERATING_SYSTEM_TOOL_FOLDER
+    # Re-sourcing must not accumulate PATH entries. Prefer shared command wrappers.
+    remaining=${PATH:+$PATH:}
+    PATH="$tool_folder/bin:$tool_folder/bin/$architecture:$tool_folder/posix/bin"
+    while [[ -n $remaining ]]; do
+        entry=${remaining%%:*}
+        remaining=${remaining#*:}
+        case "$entry" in
+            "$tool_folder/bin"|"$tool_folder/bin/$architecture"|"$tool_folder/posix/bin") ;;
+            *) PATH+=":$entry" ;;
+        esac
+    done
+    export PATH
+    # Reuse the existing agent environment helper only for an SSH Git origin.
+    if [[ -r "$tool_folder/bin/defer_ssh_agent" ]] && command -v git >/dev/null 2>&1; then
+        origin=$(git -C "${PROJECT_ROOT_FOLDER:-$tool_folder}" remote get-url origin 2>/dev/null) || origin=
+        case "$origin" in
+            ssh://*|git+ssh://*|ssh+git://*|git@*:*) . "$tool_folder/bin/defer_ssh_agent" || return ;;
+        esac
+    fi
+    if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+        exec bash -i "$@"
+    fi
+}
+
+run_shared_shell "$@"
