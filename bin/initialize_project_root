@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+
+ARCHITECTURE=$(uname -m)
+
+exec "$(dirname -- "$0")/$ARCHITECTURE/application_build_helper" --initialize-project-root "$@"
