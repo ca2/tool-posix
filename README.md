@@ -60,5 +60,25 @@ matrix. On Windows this uses Git Bash; on Unix it uses the installed Bash.
 The native Linux SSH check was attempted but the test host connection timed out;
 no native Linux execution result is claimed for this change.
 
-For SSH Git origins, posix/shell reuses an existing shared bin/defer_ssh_agent
-environment helper when present. It does not replace explicit SSH settings.
+For SSH Git origins, posix/shell sources bin/defer_ssh_agent. This small wrapper
+invokes application_build_helper --defer-ssh-agent and applies its shell exports.
+Update the executable together with the wrapper; older helpers lack this option.
+The executable probes each candidate agent for at most three seconds, terminates
+timed-out probes, reuses healthy/empty agents, and otherwise starts and verifies
+a replacement. Discovery tries at most four temporary socket candidates. It saves
+the selected socket/PID as data in ~/.ssh-agent.state and never executes that file.
+Explicit GIT_SSH and GIT_SSH_COMMAND settings are preserved. An empty agent loads
+~/.ssh/id_auth when present, otherwise ssh-add's default keys, with a 120-second
+input limit. Failed key loading prints guidance while still exporting the usable
+agent so keys can be added manually. Diagnostics and prompts go to stderr.
+
+Unresponsive old agents are left running: their PIDs may be stale or shared with
+other sessions. Existing stalled Git commands retain their old environment and
+must be cancelled and retried from the recovered shell. For manual recovery in a
+Git Bash window that has not sourced tool/shell:
+
+```bash
+unset SSH_AUTH_SOCK SSH_AGENT_PID
+eval "$(ssh-agent -s)"
+ssh-add ~/.ssh/id_auth
+```
