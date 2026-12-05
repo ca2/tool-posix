@@ -1,0 +1,7 @@
+#!/usr/local/bin/bash
+ 
+
+application_build_helper --git-commit
+
+
+
