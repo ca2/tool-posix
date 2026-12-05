@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+
+
+exec application_build_helper --initialize-project-root "$@"
